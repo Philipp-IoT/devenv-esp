@@ -75,6 +75,9 @@ jobs:
     container:
       image: ${{ needs.build_docker_image.outputs.tags }}
     steps:
+      # GitHub Actions overrides the container ENTRYPOINT and runs each step in a
+      # separate shell, so entrypoint.sh never executes and exports do not persist.
+      # Source export.sh once here and forward the required variables via GITHUB_ENV.
       - name: Prepare
         shell: bash
         run: |
@@ -82,6 +85,9 @@ jobs:
           echo "PATH=$PATH" >> $GITHUB_ENV
           echo "IDF_PATH=$IDF_PATH" >> $GITHUB_ENV
           echo "IDF_PYTHON_ENV_PATH=$IDF_PYTHON_ENV_PATH" >> $GITHUB_ENV
+          echo "ESP_IDF_VERSION=$ESP_IDF_VERSION" >> $GITHUB_ENV
+          echo "ESP_ROM_ELF_DIR=$ESP_ROM_ELF_DIR" >> $GITHUB_ENV
+          echo "OPENOCD_SCRIPTS=$OPENOCD_SCRIPTS" >> $GITHUB_ENV
           echo "ESP-IDF version: $(idf.py --version)"
       - name: Copy hello_world example
         run: cp -r $IDF_PATH/examples/get-started/hello_world /tmp/hello_world
