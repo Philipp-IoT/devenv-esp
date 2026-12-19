@@ -1,7 +1,7 @@
-FROM node:25.8-bookworm-slim
+FROM node:26.15-bookworm-slim
 
 ARG IDF_PATH=/opt/local/esp-idf
-ARG IDF_GIT_TAG=v5.5.3
+ARG IDF_GIT_TAG=v6.1.1
 ARG IDF_TARGETS=esp32,esp32c6
 
 ENV IDF_PATH=$IDF_PATH
