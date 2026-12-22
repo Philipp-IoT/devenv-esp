@@ -53,7 +53,7 @@ jobs:
     runs-on: bolte-runner
     needs: build
     container:
-      image: ${{ env.IMAGE }}:main
+      image: localhost:5000/buildenv-esp:main
     steps:
       - name: Prepare ESP-IDF environment
         shell: bash
