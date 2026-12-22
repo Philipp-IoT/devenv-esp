@@ -1,4 +1,5 @@
-name: Build and deploy
+name: Build, test and release
+
 on:
   pull_request:
     branches:
@@ -11,84 +12,100 @@ env:
   IMAGE: localhost:5000/buildenv-esp
 
 jobs:
-  build_docker_image:
-    name: Build Docker image and push to local registry
+  build:
+    name: Build and push image
     runs-on: bolte-runner
-    outputs:
-      first_tag: ${{ steps.first_tag.outputs.tag }}
     steps:
-      - name: Check out the repo
-        uses: actions/checkout@v7
-      - name: Docker meta
-        id: meta
+      - uses: actions/checkout@v7
+      - id: meta
         uses: docker/metadata-action@v6
         with:
           images: ${{ env.IMAGE }}
           tags: |
             type=ref,event=branch
             type=ref,event=pr
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-      - name: Build and push
-        uses: docker/build-push-action@v7
+      - uses: docker/build-push-action@v7
         with:
           context: .
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-      - name: Extract first tag
-        id: first_tag
-        run: |
-          TAG=$(echo "${{ steps.meta.outputs.tags }}" | head -n1)
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-  test_version_extraction:
+
+  test:
     name: Test version extraction
-    needs: build_docker_image
     runs-on: bolte-runner
+    needs: build
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: "lts/*"
-      - name: Pull built image
-        run: docker pull ${{ needs.build_docker_image.outputs.first_tag }}
-      - name: Test version extraction
-        env:
-          DOCKER_IMAGE: ${{ needs.build_docker_image.outputs.first_tag }}
+          node-version: lts/*
+      - run: docker pull ${{ env.IMAGE }}:main
+      - env:
+          DOCKER_IMAGE: ${{ env.IMAGE }}:main
         run: |
-          echo "=== Base Image ==="
           node -e "console.log(require('./semantic-release-plugins/getBaseImageName')())"
-          echo "=== SDK Version ==="
           node -e "console.log(require('./semantic-release-plugins/getSdkVersion')())"
-          echo "=== Package Versions ==="
           node -e "console.log(require('./semantic-release-plugins/getPackageVersions')())"
+
   build_test_executable:
     name: Build test executable
-    needs: build_docker_image
     runs-on: bolte-runner
+    needs: build
     container:
-      image: ${{ needs.build_docker_image.outputs.first_tag }}
+      image: localhost:5000/buildenv-esp:main
     steps:
-      # GitHub Actions overrides the container ENTRYPOINT and runs each step in a
-      # separate shell, so entrypoint.sh never executes and exports do not persist.
-      # Source export.sh once here and forward the required variables via GITHUB_ENV.
-      - name: Prepare
+      - name: Prepare ESP-IDF environment
         shell: bash
         run: |
           . $IDF_PATH/export.sh
-          echo "PATH=$PATH" >> $GITHUB_ENV
-          echo "IDF_PATH=$IDF_PATH" >> $GITHUB_ENV
-          echo "IDF_PYTHON_ENV_PATH=$IDF_PYTHON_ENV_PATH" >> $GITHUB_ENV
-          echo "ESP_IDF_VERSION=$ESP_IDF_VERSION" >> $GITHUB_ENV
-          echo "ESP_ROM_ELF_DIR=$ESP_ROM_ELF_DIR" >> $GITHUB_ENV
-          echo "OPENOCD_SCRIPTS=$OPENOCD_SCRIPTS" >> $GITHUB_ENV
-          echo "ESP-IDF version: $(idf.py --version)"
-      - name: Copy hello_world example
-        run: cp -r $IDF_PATH/examples/get-started/hello_world /tmp/hello_world
-      - name: Set Target
-        run: idf.py -C /tmp/hello_world set-target esp32c6
-      - name: Build
-        run: idf.py -C /tmp/hello_world build
+          echo "PATH=$PATH" >> "$GITHUB_ENV"
+          echo "IDF_PATH=$IDF_PATH" >> "$GITHUB_ENV"
+          echo "IDF_PYTHON_ENV_PATH=$IDF_PYTHON_ENV_PATH" >> "$GITHUB_ENV"
+          echo "ESP_IDF_VERSION=$ESP_IDF_VERSION" >> "$GITHUB_ENV"
+          echo "ESP_ROM_ELF_DIR=$ESP_ROM_ELF_DIR" >> "$GITHUB_ENV"
+          echo "OPENOCD_SCRIPTS=$OPENOCD_SCRIPTS" >> "$GITHUB_ENV"
+      - run: cp -r $IDF_PATH/examples/get-started/hello_world /tmp/hello_world
+      - run: idf.py -C /tmp/hello_world set-target esp32c6
+      - run: idf.py -C /tmp/hello_world build
+
+  release:
+    name: Release and tag image
+    if: github.event_name == 'push'
+    runs-on: bolte-runner
+    needs: [build, test, build_test_executable]
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      - run: docker pull ${{ env.IMAGE }}:main
+      - run: npm install --no-save semantic-release @semantic-release/git @semantic-release/github @semantic-release/changelog
+      - id: release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DOCKER_IMAGE: ${{ env.IMAGE }}:main
+        run: |
+          OUTPUT=$(npx semantic-release 2>&1) || { echo "$OUTPUT"; exit 1; }
+          echo "$OUTPUT"
+          VERSION=$(echo "$OUTPUT" | grep -oP 'The next release version is \K[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+          if [ -n "$VERSION" ]; then
+            echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Tag image with release version
+        if: steps.release.outputs.version != ''
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          MAJOR_MINOR="${VERSION%.*}"
+          for tag in "$VERSION" "$MAJOR_MINOR" latest; do
+            docker tag "${{ env.IMAGE }}:main" "${{ env.IMAGE }}:$tag"
+            docker push "${{ env.IMAGE }}:$tag"
+          done
 
