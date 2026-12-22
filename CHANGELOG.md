@@ -1,3 +1,34 @@
+## [1.3.2](https://github.com/Philipp-IoT/devenv-esp/compare/v1.3.1...v1.3.2) (2026-12-22)
+
+### Bug Fixes
+
+* Back to automatic release and fix tag ([51c55cd](https://github.com/Philipp-IoT/devenv-esp/commit/51c55cdd2afd15c9f0e5c011af454c7865b128e2))
+
+
+**Base Image:** node:26.15-bookworm-slim
+**Packages:**
+- bison 2:3.8.2+dfsg-1+b1
+- ccache 4.8+really4.7.5-1
+- cmake 3.25.1-1
+- dfu-util 0.11-1
+- flex 2.6.4-8.2
+- git 1:2.39.5-0+deb12u3
+- gperf 3.1-1
+- iputils-ping 3:20221126-1+deb12u1
+- libffi-dev 3.4.4-1
+- libssl-dev 3.0.22-1~deb12u2
+- libusb-1.0-0 2:1.0.26-1
+- ninja-build 1.11.1-2~deb12u1
+- pipenv 2022.12.19+ds-1
+- python3 3.11.2-1+b1
+- python3-pip 23.0.1+dfsg-1
+- python3-venv 3.11.2-1+b1
+- udev 252.39-1~deb12u2
+- usbutils 1:014-1+deb12u1
+- wget 1.21.3-1+deb12u1
+- zsh 5.9-4+b15
+**ESP-IDF Version:** v6.1.1
+
 ## [1.3.1](https://github.com/Philipp-IoT/devenv-esp/compare/v1.3.0...v1.3.1) (2026-12-22)
 
 ### Bug Fixes
