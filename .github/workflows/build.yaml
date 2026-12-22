@@ -6,32 +6,31 @@ on:
   push:
     branches:
       - main
+
 env:
-  EXCLUDE_PREFIX: 'chore(release)'
+  IMAGE: localhost:5000/buildenv-esp
 
 jobs:
-  get_env:
-    uses: ./.github/workflows/env.yaml
   build_docker_image:
     name: Build Docker image and push to local registry
     runs-on: bolte-runner
-    needs: get_env
+    outputs:
+      first_tag: ${{ steps.first_tag.outputs.tag }}
     steps:
       - name: Check out the repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Docker meta
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
-          images: |
-            ${{ needs.get_env.outputs.registry_url }}/${{ needs.get_env.outputs.image_name }}
+          images: ${{ env.IMAGE }}
           tags: |
             type=ref,event=branch
             type=ref,event=pr
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
       - name: Build and push
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           push: true
@@ -41,19 +40,16 @@ jobs:
         id: first_tag
         run: |
           TAG=$(echo "${{ steps.meta.outputs.tags }}" | head -n1)
-          echo "tag=$TAG" >> $GITHUB_OUTPUT
-    outputs:
-      tags: ${{ steps.meta.outputs.tags }}
-      first_tag: ${{ steps.first_tag.outputs.tag }}
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
   test_version_extraction:
     name: Test version extraction
-    needs: [get_env, build_docker_image]
+    needs: build_docker_image
     runs-on: bolte-runner
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "lts/*"
       - name: Pull built image
@@ -70,10 +66,10 @@ jobs:
           node -e "console.log(require('./semantic-release-plugins/getPackageVersions')())"
   build_test_executable:
     name: Build test executable
-    needs: [get_env, build_docker_image]
+    needs: build_docker_image
     runs-on: bolte-runner
     container:
-      image: ${{ needs.build_docker_image.outputs.tags }}
+      image: ${{ needs.build_docker_image.outputs.first_tag }}
     steps:
       # GitHub Actions overrides the container ENTRYPOINT and runs each step in a
       # separate shell, so entrypoint.sh never executes and exports do not persist.
@@ -97,36 +93,30 @@ jobs:
         run: idf.py -C /tmp/hello_world build
   release:
     name: Bump
+    if: github.event_name == 'push'
     runs-on: bolte-runner
-    needs: build_docker_image
+    needs: [build_docker_image, test_version_extraction, build_test_executable]
     permissions:
       contents: write
       issues: write
       pull-requests: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "lts/*"
       - name: Pull built image
         run: docker pull ${{ needs.build_docker_image.outputs.first_tag }}
       - name: Install dependencies
         run: npm install --no-save semantic-release @semantic-release/git @semantic-release/github @semantic-release/changelog
-      - name: Debug
-        run: |
-          pwd
-          ls -la .git
-          git remote -v
-          git log --oneline -3
       - name: Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DOCKER_IMAGE: ${{ needs.build_docker_image.outputs.first_tag }}
-        run: |
-          npx semantic-release
+        run: npx semantic-release
 
