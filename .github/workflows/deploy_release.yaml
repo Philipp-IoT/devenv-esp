@@ -1,7 +1,9 @@
 name: Deploy a release to the local registry
 
 on:
-  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
 
 env:
   IMAGE: localhost:5000/buildenv-esp
@@ -10,7 +12,6 @@ jobs:
   build_docker_image:
     name: Build Docker image and push to local registry
     runs-on: bolte-runner
-    if: startsWith(github.ref, 'refs/tags/v')
     steps:
       - name: Check out the repo
         uses: actions/checkout@v7

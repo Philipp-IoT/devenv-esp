@@ -91,32 +91,4 @@ jobs:
         run: idf.py -C /tmp/hello_world set-target esp32c6
       - name: Build
         run: idf.py -C /tmp/hello_world build
-  release:
-    name: Bump
-    if: github.event_name == 'push'
-    runs-on: bolte-runner
-    needs: [build_docker_image, test_version_extraction, build_test_executable]
-    permissions:
-      contents: write
-      issues: write
-      pull-requests: write
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: "lts/*"
-      - name: Pull built image
-        run: docker pull ${{ needs.build_docker_image.outputs.first_tag }}
-      - name: Install dependencies
-        run: npm install --no-save semantic-release @semantic-release/git @semantic-release/github @semantic-release/changelog
-      - name: Release
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DOCKER_IMAGE: ${{ needs.build_docker_image.outputs.first_tag }}
-        run: npx semantic-release
 
