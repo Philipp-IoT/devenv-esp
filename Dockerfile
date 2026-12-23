@@ -36,6 +36,7 @@ RUN cd $IDF_PATH && \
 RUN apt install -y \
     zsh \
     udev \
+    curl \
     iputils-ping \
     usbutils 
 
