@@ -37,6 +37,7 @@ RUN apt install -y \
     zsh \
     udev \
     curl \
+    gdb \
     iputils-ping \
     usbutils 
 

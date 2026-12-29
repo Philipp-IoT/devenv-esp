@@ -15,7 +15,7 @@ Preconfigured Docker image for ESP32 firmware development with [ESP-IDF](https:/
 
 - **Base image:** `node:26.15-bookworm-slim`
 - **ESP-IDF:** v6.1.1 (targets: `esp32`, `esp32c6`)
-- **Tools:** git, cmake, ninja, ccache, pipenv, zsh, dfu-util
+- **Tools:** git, cmake, ninja, ccache, gdb, pipenv, zsh, dfu-util
 
 ## Usage
 
